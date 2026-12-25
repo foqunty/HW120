@@ -2,84 +2,179 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-class Student
+class InsufficientBalanceException : Exception
 {
-    public string Name { get; set; }
-    private List<int> grades = new List<int>();
-
-    public Student(string name)
+    public InsufficientBalanceException(string message) : base(message)
     {
-        Name = name;
+    }
+}
+
+class Transaction
+{
+    public string Type { get; }
+    public decimal Amount { get; }
+    public DateTime Date { get; }
+
+    public Transaction(string type, decimal amount)
+    {
+        Type = type;
+        Amount = amount;
+        Date = DateTime.Now;
+    }
+}
+
+class Account
+{
+    public string Owner { get; }
+    public decimal Balance { get; private set; }
+    public DateTime OpenedOn { get; }
+    private List<Transaction> transactions = new List<Transaction>();
+
+    public Account(string owner, DateTime openedOn)
+    {
+        Owner = owner;
+        OpenedOn = openedOn;
     }
 
-    public void AddGrade(int grade)
+    public void Deposit(decimal amount)
     {
-        if (grade < 0 || grade > 100)
+        if (amount <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(grade), "Grade must be between 0 and 100.");
+            throw new ArgumentOutOfRangeException(nameof(amount), "Amount must be greater than 0.");
         }
-        grades.Add(grade);
+        Balance += amount;
+        transactions.Add(new Transaction("Deposit", amount));
     }
 
-    public double GetAverage()
+    public void Withdraw(decimal amount)
     {
-        if (grades.Count == 0) return 0;
-
-        int sum = 0;
-        foreach (int grade in grades)
+        if (amount <= 0)
         {
-            sum += grade;
+            throw new ArgumentOutOfRangeException(nameof(amount), "Amount must be greater than 0.");
         }
-        return (double)sum / grades.Count;
+        if (amount > Balance)
+        {
+            throw new InsufficientBalanceException("Not enough balance.");
+        }
+        Balance -= amount;
+        transactions.Add(new Transaction("Withdraw", amount));
+    }
+
+    public int GetDaysOpen()
+    {
+        TimeSpan openFor = DateTime.Now - OpenedOn;
+        return openFor.Days;
+    }
+
+    public void PrintStatement()
+    {
+        Console.WriteLine($"Owner: {Owner}");
+        Console.WriteLine($"Opened on: {OpenedOn.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)} ({GetDaysOpen()} days open)");
+
+        if (transactions.Count == 0)
+        {
+            Console.WriteLine("No transactions yet.");
+        }
+        foreach (Transaction t in transactions)
+        {
+            string date = t.Date.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+            string amount = t.Amount.ToString("F2", CultureInfo.InvariantCulture);
+            Console.WriteLine($"{date}  {t.Type}  {amount}");
+        }
+
+        Console.WriteLine($"Balance: {Balance.ToString("F2", CultureInfo.InvariantCulture)}");
     }
 }
 
 class Program
 {
+    static decimal ReadAmount()
+    {
+        Console.Write("Amount: ");
+        string input = (Console.ReadLine() ?? "").Trim().Replace(',', '.');
+        return decimal.Parse(input, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+    }
+
     static void Main()
     {
-        string name;
-        while (true)
+        string owner = "";
+        while (owner == "")
         {
-            Console.Write("Name: ");
-            name = (Console.ReadLine() ?? "").Trim();
+            Console.Write("Owner: ");
+            string? input = Console.ReadLine();
+            if (input == null) return;
 
-            if (!string.IsNullOrEmpty(name))
-                break;
-
-            Console.WriteLine("Name cannot be empty, again.");
+            owner = input.Trim();
+            if (owner == "")
+                Console.WriteLine("Name cannot be empty, again.");
         }
 
-        Student student = new Student(name);
-
-        int count = 1;
-        while (count <= 3)
+        DateTime openedOn;
+        while (true)
         {
-            Console.Write($"Grade {count}: ");
+            Console.Write("Opened on (dd.MM.yyyy): ");
+            string? input = Console.ReadLine();
+            if (input == null) return;
+
+            if (DateTime.TryParseExact(input.Trim(), "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out openedOn)
+                && openedOn <= DateTime.Now)
+                break;
+
+            Console.WriteLine("Not a valid past date, again.");
+        }
+
+        Account account = new Account(owner, openedOn);
+
+        while (true)
+        {
+            Console.WriteLine();
+            Console.WriteLine("1 Deposit");
+            Console.WriteLine("2 Withdraw");
+            Console.WriteLine("3 Statement");
+            Console.WriteLine("0 Exit");
+            Console.Write("Choice: ");
+            string? choice = Console.ReadLine();
+            if (choice == null) return;
+
             try
             {
-                int grade = int.Parse(Console.ReadLine() ?? "");
-                student.AddGrade(grade);
-                count++;
+                switch (choice.Trim())
+                {
+                    case "1":
+                        account.Deposit(ReadAmount());
+                        Console.WriteLine("Deposit done.");
+                        break;
+                    case "2":
+                        account.Withdraw(ReadAmount());
+                        Console.WriteLine("Withdraw done.");
+                        break;
+                    case "3":
+                        account.PrintStatement();
+                        break;
+                    case "0":
+                        Console.WriteLine("Bye!");
+                        return;
+                    default:
+                        Console.WriteLine("Choose 1, 2, 3 or 0.");
+                        break;
+                }
             }
             catch (FormatException)
             {
-                Console.WriteLine("Not a number, again.");
+                Console.WriteLine("Not a number.");
             }
             catch (OverflowException)
             {
-                Console.WriteLine("Must be 0-100, again.");
+                Console.WriteLine("Number is too big.");
             }
             catch (ArgumentOutOfRangeException)
             {
-                Console.WriteLine("Must be 0-100, again.");
+                Console.WriteLine("Amount must be greater than 0.");
+            }
+            catch (InsufficientBalanceException ex)
+            {
+                Console.WriteLine(ex.Message);
             }
         }
-
-        Console.WriteLine();
-        string formattedAverage = student.GetAverage().ToString("F1", CultureInfo.InvariantCulture);
-        string today = DateTime.Now.ToString("dd.MM.yyyy");
-
-        Console.WriteLine($"{student.Name.ToUpper()}  {formattedAverage}  {today}");
     }
 }
